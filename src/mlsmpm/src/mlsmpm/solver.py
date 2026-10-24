@@ -14,7 +14,6 @@ from mlsmpm.constants import (
     GRAVITY,
     IMPLICIT_BETA,
     MAX_COLLISION_DIST,
-    PICFLIP_ALPHA,
     WALL_LAYERS
 )
 from mlsmpm.grid import Grid, grid_index_to_coord, grid_index_from_flat, grid_index_to_flat
@@ -282,6 +281,12 @@ class Solver:
                 kernel=k_solver_p2g,
                 dim=len(self.particles),
                 inputs=[self.particles, self.grid, self._dt],
+            )
+
+            wp.launch(
+                kernel=k_solver_calculate_density,
+                dim=len(self.particles),
+                inputs=[self.grid, self.particles],
             )
 
             # grid normalization
