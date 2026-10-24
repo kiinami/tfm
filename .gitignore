@@ -591,6 +591,5 @@ cython_debug/
 .claude/
 CLAUDE.md
 TODO.md
-
-# Papers
+docs/superpowers
 docs/papers
