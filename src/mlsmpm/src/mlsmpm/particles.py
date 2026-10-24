@@ -19,6 +19,24 @@ def sphere_particle_count(radius: float, particle_diam: float) -> int:
     return int(volume / particle_volume)
 
 
+def mesh_volume(mesh: wp.Mesh) -> float:
+    points = mesh.points.numpy()
+    faces = mesh.indices.numpy().reshape(-1, 3)
+
+    v0, v1, v2 = (
+        points[faces[:, 0]],
+        points[faces[:, 1]],
+        points[faces[:, 2]],
+    )
+    return float(abs(np.einsum("ij,ij->i", v0, np.cross(v1, v2)).sum()) / 6.0)
+
+
+def mesh_particle_count(mesh: wp.Mesh, particle_diam: float) -> int:
+    volume = mesh_volume(mesh)
+    particle_volume = particle_diam ** 3
+    return max(1, int(round(volume / particle_volume)))
+
+
 @wp.struct
 class Particles:
     volumes: wp.array[float]
@@ -54,14 +72,66 @@ class Particles:
         self.elastic_deformations = wp.empty(shape=n, dtype=wp.mat33)
         self.plastic_deformations = wp.empty(shape=n, dtype=wp.mat33)
 
+    def __len__(self):
+        if hasattr(self, "volumes") and self.volumes is not None:
+            return len(self.volumes)
+        return 0
+
+    def _grow(self, count: int) -> int:
+        """
+        Dynamically grows all particle array allocations by `count`.
+        Returns the offset where the new particles begin.
+        """
+        old_count = len(self)
+        if old_count == 0:
+            self.init(count)
+            return 0
+
+        new_count = old_count + count
+
+        tracked_attrs = [
+            "positions",
+            "velocities",
+            "masses",
+            "volumes",
+            "mus",
+            "lambdas",
+            "critical_compressions",
+            "critical_stretches",
+            "hardening_coefs",
+        ]
+
+        # Include any additional Warp arrays matching old_count (e.g., F, C, etc.)
+        if hasattr(self, "__dict__"):
+            for attr_name, attr_val in self.__dict__.items():
+                if isinstance(attr_val, wp.array) and len(attr_val) == old_count:
+                    if attr_name not in tracked_attrs:
+                        tracked_attrs.append(attr_name)
+
+        for name in tracked_attrs:
+            arr = getattr(self, name, None)
+            if isinstance(arr, wp.array) and len(arr) == old_count:
+                new_shape = (new_count,) + arr.shape[1:]
+                new_arr = wp.empty(
+                    shape=new_shape,
+                    dtype=arr.dtype,
+                    device=arr.device,
+                    requires_grad=getattr(arr, "requires_grad", False),
+                )
+                wp.copy(dest=new_arr[:old_count], src=arr)
+                setattr(self, name, new_arr)
+
+        return old_count
+
     def fill_deformations(self):
+        """Initializes deformation state across all particles."""
         wp.launch(
             kernel=k_particles_fill_deformations,
             dim=len(self),
-            inputs=[self]
+            inputs=[self],
         )
 
-    def sample_sphere(
+    def add_sampled_sphere(
             self,
             center: wp.vec3,
             radius: float,
@@ -74,44 +144,9 @@ class Particles:
             young_modulus: float = DEFAULT_YOUNG_MODULUS,
             poisson_ratio: float = DEFAULT_POISSON_RATIO,
             seed: int = 0,
-    ):
-        num_particles = sphere_particle_count(radius, particle_diam)
-
-        self.init(num_particles)
-
-        self.fill_sphere(
-            offset=0,
-            center=center,
-            radius=radius,
-            particle_diam=particle_diam,
-            velocity=velocity,
-            material_density=material_density,
-            critical_compression=critical_compression,
-            critical_stretch=critical_stretch,
-            hardening_coef=hardening_coef,
-            young_modulus=young_modulus,
-            poisson_ratio=poisson_ratio,
-            seed=seed,
-        )
-
-        self.fill_deformations()
-
-    def fill_sphere(
-            self,
-            offset: int,
-            center: wp.vec3,
-            radius: float,
-            particle_diam: float,
-            velocity: wp.vec3 = wp.vec3(0.0, 0.0, 0.0),
-            material_density: float = DEFAULT_DENSITY,
-            critical_compression: float = DEFAULT_CRITICAL_COMPRESSION,
-            critical_stretch: float = DEFAULT_CRITICAL_STRETCH,
-            hardening_coef: float = DEFAULT_HARDENING_COEFFICIENT,
-            young_modulus: float = DEFAULT_YOUNG_MODULUS,
-            poisson_ratio: float = DEFAULT_POISSON_RATIO,
-            seed: int = 0
     ) -> int:
         num_particles = sphere_particle_count(radius, particle_diam)
+        offset = self._grow(num_particles)
         end = offset + num_particles
 
         particle_volume = particle_diam ** 3
@@ -135,12 +170,14 @@ class Particles:
             inputs=[center, radius, seed, self.positions[offset:end]],
         )
 
+        self.fill_deformations()
         return num_particles
 
-    def sample_mesh(
+    def add_sampled_mesh(
             self,
             mesh: wp.Mesh,
-            particle_density: float,
+            particle_diam: float,
+            velocity: wp.vec3 = wp.vec3(0.0, 0.0, 0.0),
             material_density: float = DEFAULT_DENSITY,
             critical_compression: float = DEFAULT_CRITICAL_COMPRESSION,
             critical_stretch: float = DEFAULT_CRITICAL_STRETCH,
@@ -149,41 +186,30 @@ class Particles:
             poisson_ratio: float = DEFAULT_POISSON_RATIO,
             seed: int = 0,
             max_attempts: int = 1000,
-    ):
+    ) -> int:
+        num_particles = mesh_particle_count(mesh, particle_diam)
+        offset = self._grow(num_particles)
+        end = offset + num_particles
+
+        particle_volume = particle_diam ** 3
+        particle_mass = material_density * particle_volume
+        lambda0 = young_modulus * poisson_ratio / ((1.0 + poisson_ratio) * (1.0 - 2.0 * poisson_ratio))
+        mu0 = young_modulus / (2.0 * (1.0 + poisson_ratio))
+
+        self.masses[offset:end].fill_(particle_mass)
+        self.volumes[offset:end].fill_(particle_volume)
+        self.velocities[offset:end].fill_(velocity)
+
+        self.mus[offset:end].fill_(mu0)
+        self.lambdas[offset:end].fill_(lambda0)
+        self.critical_compressions[offset:end].fill_(critical_compression)
+        self.critical_stretches[offset:end].fill_(critical_stretch)
+        self.hardening_coefs[offset:end].fill_(hardening_coef)
+
         points = mesh.points.numpy()
-        faces = mesh.indices.numpy().reshape(-1, 3)
-
-        v0, v1, v2 = (
-            points[faces[:, 0]],
-            points[faces[:, 1]],
-            points[faces[:, 2]],
-        )
-        volume = float(
-            abs(np.einsum("ij,ij->i", v0, np.cross(v1, v2)).sum()) / 6.0
-        )
-
         bbox_min = points.min(axis=0)
         bbox_max = points.max(axis=0)
         max_dist = float(np.linalg.norm(bbox_max - bbox_min))
-
-        num_particles = max(1, int(round(particle_density * volume)))
-        particle_volume = volume / float(num_particles)
-        particle_mass = material_density * particle_volume
-
-        self.init(num_particles)
-
-        self.volumes.fill_(particle_volume)
-        self.masses.fill_(particle_mass)
-        self.critical_compressions.fill_(critical_compression)
-        self.critical_stretches.fill_(critical_stretch)
-        self.hardening_coefs.fill_(hardening_coef)
-        self.mus.fill_(young_modulus / (2.0 * (1.0 + poisson_ratio)))
-        self.lambdas.fill_(
-            young_modulus
-            * poisson_ratio
-            / ((1.0 + poisson_ratio) * (1.0 - 2.0 * poisson_ratio))
-        )
-        self.velocities.zero_()
 
         wp.launch(
             kernel=k_particles_sample_mesh,
@@ -195,16 +221,12 @@ class Particles:
                 max_dist,
                 max_attempts,
                 seed,
-                self.positions,
+                self.positions[offset:end],
             ],
         )
 
-        wp.launch(
-            kernel=k_particles_fill_deformations, dim=len(self), inputs=[self]
-        )
-
-    def __len__(self):
-        return len(self.volumes)
+        self.fill_deformations()
+        return num_particles
 
 
 @wp.kernel
@@ -215,7 +237,6 @@ def k_particles_sample_sphere(
         positions: wp.array[wp.vec3],
 ):
     p = wp.tid()
-
     state = wp.rand_init(seed, p)
 
     u = wp.randf(state)
@@ -230,7 +251,7 @@ def k_particles_sample_sphere(
     offset = wp.vec3(
         r * sin_theta * wp.cos(phi),
         r * sin_theta * wp.sin(phi),
-        r * cos_theta
+        r * cos_theta,
     )
 
     positions[p] = center + offset
@@ -247,7 +268,6 @@ def k_particles_sample_mesh(
         positions: wp.array[wp.vec3],
 ):
     idx = wp.tid()
-
     state = wp.rand_init(seed, idx)
     extent = bbox_max - bbox_min
 
