@@ -56,10 +56,8 @@ def main(method: Method = Method.EXPLICIT):
     )
     particles.init(total_particles)
 
-    offset = 0
     for emitter in emitters:
-        offset += particles.fill_sphere(
-            offset=offset,
+        particles.add_sampled_sphere(
             center=emitter["center"],
             radius=emitter["radius"],
             particle_diam=particle_diam,
