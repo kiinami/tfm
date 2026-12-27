@@ -6,6 +6,7 @@ requires-python = ">=3.14"
 members = [
     "core",
     "mlsmpm",
+    "mpm",
     "mpm13",
     "mpm2d",
     "tfm",
@@ -162,6 +163,34 @@ requires-dist = [
 ]
 
 [[package]]
+name = "mpm"
+version = "0.1.0"
+source = { editable = "src/mpm" }
+dependencies = [
+    { name = "numpy" },
+    { name = "rerun-sdk" },
+    { name = "rich" },
+    { name = "trimesh" },
+    { name = "warp-lang" },
+]
+
+[package.optional-dependencies]
+profile = [
+    { name = "nvtx" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "numpy", specifier = ">=2.0.0" },
+    { name = "nvtx", marker = "extra == 'profile'", specifier = ">=0.2.16" },
+    { name = "rerun-sdk", specifier = ">=0.37.2" },
+    { name = "rich", specifier = ">=15.0.0" },
+    { name = "trimesh", specifier = ">=5.1.0" },
+    { name = "warp-lang", specifier = ">=1.17.0" },
+]
+provides-extras = ["profile"]
+
+[[package]]
 name = "mpm13"
 version = "0.1.0"
 source = { editable = "src/mpm13" }
@@ -187,17 +216,17 @@ name = "mpm2d"
 version = "0.1.0"
 source = { editable = "src/mpm2d" }
 dependencies = [
-    { name = "core" },
     { name = "nvtx" },
     { name = "rerun-sdk" },
+    { name = "rich" },
     { name = "warp-lang" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "core", editable = "src/core" },
     { name = "nvtx", specifier = ">=0.2.16" },
     { name = "rerun-sdk", specifier = ">=0.37.2" },
+    { name = "rich", specifier = ">=15.0.0" },
     { name = "warp-lang", specifier = ">=1.17.0" },
 ]
 

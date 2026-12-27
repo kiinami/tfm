@@ -3,7 +3,7 @@ import sys
 import warp as wp
 
 import mpm2d.renderer as rd
-from core.progress import MPMProgress
+from mpm2d.progress import MPMProgress
 from mpm2d.grid import Grid
 from mpm2d.particles import Particles
 from mpm2d.solver import Method, Solver
