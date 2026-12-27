@@ -32,7 +32,7 @@ def main(method: Method = Method.EXPLICIT):
     )
 
     particles = Particles()
-    particles.sample_sphere(
+    particles.add_sampled_sphere(
         center=wp.vec3(0.0, 0.0, 2.5),
         radius=0.2,
         velocity=wp.vec3(0.0, -3.0, 0.0),

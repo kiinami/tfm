@@ -16,9 +16,6 @@ class Grid:
     masses: wp.array3d[float]
     velocities: wp.array3d[wp.vec3]
     new_velocities: wp.array3d[wp.vec3]
-    forces: wp.array3d[wp.vec3]
-
-    is_active: wp.array3d[bool]
 
     @cached_property
     def flat_dimensions(self) -> int:
@@ -37,8 +34,6 @@ class Grid:
         self.masses = wp.zeros(shape=self.dimensions, dtype=float)
         self.velocities = wp.zeros(shape=self.dimensions, dtype=wp.vec3)
         self.new_velocities = wp.zeros(shape=self.dimensions, dtype=wp.vec3)
-        self.forces = wp.zeros(shape=self.dimensions, dtype=wp.vec3)
-        self.is_active = wp.zeros(shape=self.dimensions, dtype=bool)
 
     def min_size(self) -> float:
         return float(min(self.cell_size[0], self.cell_size[1], self.cell_size[2]))
@@ -55,10 +50,8 @@ class Grid:
 
     def clear(self):
         self.masses.zero_()
-        self.is_active.zero_()
         self.velocities.zero_()
         self.new_velocities.zero_()
-        self.forces.zero_()
 
 
 @wp.func

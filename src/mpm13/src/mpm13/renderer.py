@@ -1,6 +1,5 @@
 import numpy as np
 import rerun as rr
-import rerun.blueprint as rrb
 import warp as wp
 
 from mpm13.grid import Grid

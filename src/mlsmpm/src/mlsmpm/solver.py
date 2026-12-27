@@ -149,8 +149,6 @@ class Solver:
         self._active_nodes = wp.zeros(shape=[flat_size], dtype=wp.vec3i)
         self._active_count = wp.zeros(shape=1, dtype=wp.int32)
 
-        self._first = wp.zeros(1, dtype=int)
-        self._first.fill_(1)
         self._implicit = wp.zeros(1, dtype=int)
         self.method = method
 

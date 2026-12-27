@@ -5,7 +5,7 @@ import warp as wp
 import mlsmpm.renderer as rd
 from core.progress import MPMProgress
 from mlsmpm.grid import Grid
-from mlsmpm.particles import Particles, sphere_particle_count
+from mlsmpm.particles import Particles
 from mlsmpm.solver import Method, Solver
 from mlsmpm.utils import import_mesh
 
@@ -43,8 +43,6 @@ def main(method: Method = Method.EXPLICIT):
         particle_diam=particle_diam,
         velocity=wp.vec3(1.0, 0.0, -0.0)
     )
-
-    particles.fill_deformations()
 
     obstacles = [
         import_mesh("assets/models/floor_thick.obj"),

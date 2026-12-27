@@ -5,7 +5,7 @@ import warp as wp
 import mlsmpm.renderer as rd
 from core.progress import MPMProgress
 from mlsmpm.grid import Grid
-from mlsmpm.particles import Particles, sphere_particle_count
+from mlsmpm.particles import Particles
 from mlsmpm.solver import Method, Solver
 from mlsmpm.utils import import_mesh
 
@@ -46,11 +46,6 @@ def main(method: Method = Method.EXPLICIT):
         },
     ]
 
-    total_particles = sum(
-        sphere_particle_count(e["radius"], particle_diam) for e in emitters
-    )
-    particles.init(total_particles)
-
     for emitter in emitters:
         particles.add_sampled_sphere(
             center=emitter["center"],
@@ -58,8 +53,6 @@ def main(method: Method = Method.EXPLICIT):
             particle_diam=particle_diam,
             velocity=emitter["velocity"],
         )
-
-    particles.fill_deformations()
 
     obstacles = [
         import_mesh("assets/models/floor_thick.obj"),

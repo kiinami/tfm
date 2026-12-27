@@ -89,46 +89,52 @@ class Particles:
 
         new_count = old_count + count
 
-        tracked_attrs = [
-            "positions",
-            "velocities",
-            "masses",
+        array_fields = (
             "volumes",
-            "mus",
-            "lambdas",
+            "masses",
+            "densities",
             "critical_compressions",
             "critical_stretches",
             "hardening_coefs",
-        ]
+            "mus",
+            "lambdas",
+            "positions",
+            "velocities",
+            "affine_matrices",
+            "elastic_deformations",
+            "plastic_deformations",
+        )
 
-        # Include any additional Warp arrays matching old_count (e.g., F, C, etc.)
-        if hasattr(self, "__dict__"):
-            for attr_name, attr_val in self.__dict__.items():
-                if isinstance(attr_val, wp.array) and len(attr_val) == old_count:
-                    if attr_name not in tracked_attrs:
-                        tracked_attrs.append(attr_name)
+        for name in array_fields:
+            arr = getattr(self, name)
+            new_shape = (new_count,) + arr.shape[1:]
+            new_arr = wp.empty(
+                shape=new_shape,
+                dtype=arr.dtype,
+                device=arr.device,
+                requires_grad=getattr(arr, "requires_grad", False),
+            )
+            wp.copy(dest=new_arr[:old_count], src=arr)
+            setattr(self, name, new_arr)
 
-        for name in tracked_attrs:
-            arr = getattr(self, name, None)
-            if isinstance(arr, wp.array) and len(arr) == old_count:
-                new_shape = (new_count,) + arr.shape[1:]
-                new_arr = wp.empty(
-                    shape=new_shape,
-                    dtype=arr.dtype,
-                    device=arr.device,
-                    requires_grad=getattr(arr, "requires_grad", False),
-                )
-                wp.copy(dest=new_arr[:old_count], src=arr)
-                setattr(self, name, new_arr)
+        self.affine_matrices[old_count:new_count].zero_()
+        self.densities[old_count:new_count].zero_()
 
         return old_count
 
-    def fill_deformations(self):
-        """Initializes deformation state across all particles."""
+    def fill_deformations(self, offset: int = 0, count: int | None = None):
+        """Initializes deformation state for particles in [offset, offset + count)."""
+        end = len(self) if count is None else offset + count
+        n = end - offset
+        if n <= 0:
+            return
         wp.launch(
             kernel=k_particles_fill_deformations,
-            dim=len(self),
-            inputs=[self],
+            dim=n,
+            inputs=[
+                self.elastic_deformations[offset:end],
+                self.plastic_deformations[offset:end],
+            ],
         )
 
     def add_sampled_sphere(
@@ -170,7 +176,7 @@ class Particles:
             inputs=[center, radius, seed, self.positions[offset:end]],
         )
 
-        self.fill_deformations()
+        self.fill_deformations(offset=offset, count=num_particles)
         return num_particles
 
     def add_sampled_mesh(
@@ -225,7 +231,7 @@ class Particles:
             ],
         )
 
-        self.fill_deformations()
+        self.fill_deformations(offset=offset, count=num_particles)
         return num_particles
 
 
@@ -291,8 +297,11 @@ def k_particles_sample_mesh(
 
 
 @wp.kernel
-def k_particles_fill_deformations(particles: Particles):
+def k_particles_fill_deformations(
+        elastic_deformations: wp.array[wp.mat33],
+        plastic_deformations: wp.array[wp.mat33],
+):
     p = wp.tid()
     I = wp.identity(3, dtype=wp.float32)
-    particles.elastic_deformations[p] = I
-    particles.plastic_deformations[p] = I
+    elastic_deformations[p] = I
+    plastic_deformations[p] = I

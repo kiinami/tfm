@@ -15,6 +15,7 @@ from mpm2d.constants import (
     IMPLICIT_BETA,
     MAX_COLLISION_DIST,
     PICFLIP_ALPHA,
+    WALL_LAYERS,
 )
 from mpm2d.grid import Grid, grid_index_to_coord, grid_index_from_flat, grid_index_to_flat
 from mpm2d.particles import Particles
@@ -735,6 +736,16 @@ def k_solver_calculate_grid_collisions(
                             * velocity_normal
                             * (velocity_tangent / wp.length(velocity_tangent))
                     )
+
+    # domain walls: separating slip condition on the outer WALL_LAYERS node layers
+    idx = wp.vec2i(i, j)
+    for a in range(2):
+        if idx[a] < WALL_LAYERS and velocity[a] < 0.0:
+            velocity[a] = 0.0
+            is_constrained = wp.int32(1)
+        if idx[a] >= int(grid.dimensions[a]) - WALL_LAYERS and velocity[a] > 0.0:
+            velocity[a] = 0.0
+            is_constrained = wp.int32(1)
 
     grid.new_velocities[i, j] = velocity
     constrained[active_id] = is_constrained
