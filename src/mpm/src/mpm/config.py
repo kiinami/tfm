@@ -272,6 +272,12 @@ def apply_overrides(
                 raise _unknown_key_error(
                     key, valid_keys, "invalid emitter index"
                 ) from exc
+            if not emitters:
+                raise _unknown_key_error(
+                    key,
+                    valid_keys,
+                    "scene has no emitters",
+                )
             if idx < 0 or idx >= len(emitters):
                 raise _unknown_key_error(
                     key,

@@ -4,13 +4,14 @@
 from __future__ import annotations
 
 import argparse
-import importlib
+import importlib.util
 import sys
 from dataclasses import fields
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from mpm.config import apply_overrides
-from mpm.paths import repo_root, scenes_dir
+from mpm.paths import scenes_dir
 from mpm.rendering import FrameSink, NullSink, RerunSink
 from mpm.runner import RunSpec, run_simulation
 from mpm.solvers import get_solver, list_solvers
@@ -22,15 +23,41 @@ if TYPE_CHECKING:
 
 def _load_scenes_module() -> ModuleType:
     """Import the repository's top-level ``scenes`` package from any CWD."""
-    target_dir = scenes_dir()
-    if not target_dir.is_dir():
-        msg = f"Scenes directory not found: {target_dir}"
+    target_dir = scenes_dir().resolve()
+    init_path = target_dir / "__init__.py"
+    if not init_path.is_file():
+        msg = f"Scenes package not found: {target_dir}"
         raise FileNotFoundError(msg)
 
-    root = str(repo_root())
-    if root not in sys.path:
-        sys.path.insert(0, root)
-    return importlib.import_module("scenes")
+    existing = sys.modules.get("scenes")
+    existing_file = getattr(existing, "__file__", None)
+    if (
+        existing is not None
+        and isinstance(existing_file, str)
+        and Path(existing_file).resolve() == init_path
+    ):
+        return existing
+
+    spec = importlib.util.spec_from_file_location(
+        "scenes",
+        init_path,
+        submodule_search_locations=[str(target_dir)],
+    )
+    if spec is None or spec.loader is None:
+        msg = f"Could not create module spec for scenes package: {init_path}"
+        raise ImportError(msg)
+
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["scenes"] = module
+    try:
+        spec.loader.exec_module(module)
+    except Exception:
+        if existing is None:
+            sys.modules.pop("scenes", None)
+        else:
+            sys.modules["scenes"] = existing
+        raise
+    return module
 
 
 def _parse_override_pairs(entries: Sequence[str]) -> dict[str, str]:
@@ -159,7 +186,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             _cmd_list()
         elif args.command == "run":
             _cmd_run(args)
-    except (KeyError, ValueError, FileNotFoundError) as exc:
+    except (KeyError, ValueError, FileNotFoundError, TypeError) as exc:
         detail = exc.args[0] if isinstance(exc, KeyError) and exc.args else exc
         print(f"error: {detail}", file=sys.stderr)
         raise SystemExit(1) from exc

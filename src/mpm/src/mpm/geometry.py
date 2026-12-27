@@ -1,4 +1,3 @@
-# ruff: noqa: N806
 """Shared mesh loading, particle sampling, and emitter initialization."""
 
 import math
@@ -169,7 +168,11 @@ def sample_emitters(
             count = sphere_particle_count(emitter.radius, diam)
             plans.append((emitter, diam, count, None))
         elif isinstance(emitter, MeshEmitter):
-            mesh = load_mesh(emitter.resolved_path, device=device)
+            mesh = load_mesh(
+                emitter.resolved_path,
+                up_axis=emitter.up_axis,
+                device=device,
+            )
             count = mesh_particle_count(mesh, diam)
             plans.append((emitter, diam, count, mesh))
         else:

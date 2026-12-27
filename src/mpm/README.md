@@ -22,7 +22,7 @@ Unified 3D Material Point Method (MPM) simulator package built with Python (>= 3
 
 ## CLI Usage
 
-Run from the workspace root (or with `MPM_ASSETS_DIR` / `MPM_SCENES_DIR` pointing at `assets/` and `scenes/`):
+Run from the workspace root (or with `MPM_ASSETS_DIR` pointing at `assets/`):
 
 ```bash
 # List scenes and registered solvers

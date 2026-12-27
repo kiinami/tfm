@@ -121,7 +121,7 @@ class MLSMPMSolver:
         particles = MLSMPMParticles.from_sampled(sampled, device=device)
         grid = DenseGrid.from_domain(scene.domain, device=device)
         obstacles = [
-            load_mesh(obs.resolved_path, device=device)
+            load_mesh(obs.resolved_path, up_axis=obs.up_axis, device=device)
             for obs in scene.obstacles
         ]
         return cls(
@@ -165,28 +165,32 @@ class MLSMPMSolver:
         )
 
     def _init_particle_volumes(self) -> None:
-        wp.launch(
-            kernel=k_mlsmpm_p2g_mass_only,
-            dim=len(self.particles),
-            inputs=[self.particles, self.grid],
-            device=self._device,
-        )
-        wp.launch(
-            kernel=k_mlsmpm_calculate_density,
-            dim=len(self.particles),
-            inputs=[self.grid, self.particles],
-            device=self._device,
-        )
-        wp.launch(
-            kernel=k_mlsmpm_set_initial_volumes,
-            dim=len(self.particles),
-            inputs=[self.particles],
-            device=self._device,
-        )
-        self.grid.clear()
+        with wp.ScopedDevice(self._device):
+            wp.launch(
+                kernel=k_mlsmpm_p2g_mass_only,
+                dim=len(self.particles),
+                inputs=[self.particles, self.grid],
+                device=self._device,
+            )
+            wp.launch(
+                kernel=k_mlsmpm_calculate_density,
+                dim=len(self.particles),
+                inputs=[self.grid, self.particles],
+                device=self._device,
+            )
+            wp.launch(
+                kernel=k_mlsmpm_set_initial_volumes,
+                dim=len(self.particles),
+                inputs=[self.particles],
+                device=self._device,
+            )
+            self.grid.clear()
 
     def _capture_graph(self) -> wp.Graph:
-        with wp.ScopedCapture(capture_mode=wp.CaptureMode.RELAXED) as capture:
+        with (
+            wp.ScopedDevice(self._device),
+            wp.ScopedCapture(capture_mode=wp.CaptureMode.RELAXED) as capture,
+        ):
             self._timestep.record_update(self.particles.velocities)
 
             wp.launch(
@@ -253,7 +257,8 @@ class MLSMPMSolver:
 
     def step(self) -> float:
         """Advance the simulation by one step and return its timestep ``dt``."""
-        wp.capture_launch(self._graph)
+        with wp.ScopedDevice(self._device):
+            wp.capture_launch(self._graph)
         dt = self._timestep.read_dt()
         self.t += dt
         self._steps += 1

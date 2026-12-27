@@ -39,11 +39,10 @@ def run_simulation(
     """Run ``spec`` to completion, forwarding rendered frames to ``sink``."""
     solver_cls = get_solver(spec.solver_name)
     solver = solver_cls.from_scene(spec.scene, spec.solver_config)
-    sink.init(spec.scene, solver.obstacles)
-
     steps = 0
-    start = time.perf_counter()
     try:
+        sink.init(spec.scene, solver.obstacles)
+        start = time.perf_counter()
         if show_progress:
             with MPMProgress(
                 duration=spec.scene.duration,

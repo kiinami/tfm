@@ -145,7 +145,7 @@ class MPM13Solver:
         particles = MPM13Particles.from_sampled(sampled, device=device)
         grid = DenseGrid.from_domain(scene.domain, device=device)
         obstacles = [
-            load_mesh(obs.resolved_path, device=device)
+            load_mesh(obs.resolved_path, up_axis=obs.up_axis, device=device)
             for obs in scene.obstacles
         ]
         return cls(
@@ -216,124 +216,136 @@ class MPM13Solver:
         )
 
     def _capture_graph(self) -> wp.Graph:
-        with wp.ScopedCapture(
-            capture_mode=wp.CaptureMode.RELAXED,
-        ) as first_capture:
-            wp.launch(
-                kernel=k_mpm13_set_initial_volumes,
-                dim=len(self.particles),
-                inputs=[self.particles],
-                device=self._device,
-            )
-            self._first.fill_(0)
+        with wp.ScopedDevice(self._device):
+            with wp.ScopedCapture(
+                capture_mode=wp.CaptureMode.RELAXED,
+            ) as first_capture:
+                wp.launch(
+                    kernel=k_mpm13_set_initial_volumes,
+                    dim=len(self.particles),
+                    inputs=[self.particles],
+                    device=self._device,
+                )
+                self._first.fill_(0)
 
-        with wp.ScopedCapture(capture_mode=wp.CaptureMode.RELAXED) as capture:
-            self._timestep.record_update(self.particles.velocities)
+            with wp.ScopedCapture(
+                capture_mode=wp.CaptureMode.RELAXED,
+            ) as capture:
+                self._timestep.record_update(self.particles.velocities)
 
-            wp.launch(
-                kernel=k_mpm13_compute_weights,
-                dim=len(self.particles),
-                inputs=[self.particles, self.grid, self._weights],
-                device=self._device,
-            )
-            wp.launch(
-                kernel=k_mpm13_p2g,
-                dim=len(self.particles),
-                inputs=[self.particles, self.grid, self._weights],
-                device=self._device,
-            )
-            wp.launch(
-                kernel=k_mpm13_calculate_density,
-                dim=len(self.particles),
-                inputs=[self.grid, self._weights, self.particles],
-                device=self._device,
-            )
+                wp.launch(
+                    kernel=k_mpm13_compute_weights,
+                    dim=len(self.particles),
+                    inputs=[self.particles, self.grid, self._weights],
+                    device=self._device,
+                )
+                wp.launch(
+                    kernel=k_mpm13_p2g,
+                    dim=len(self.particles),
+                    inputs=[self.particles, self.grid, self._weights],
+                    device=self._device,
+                )
+                wp.launch(
+                    kernel=k_mpm13_calculate_density,
+                    dim=len(self.particles),
+                    inputs=[self.grid, self._weights, self.particles],
+                    device=self._device,
+                )
 
-            self._active_grid.record_compact(self.grid)
+                self._active_grid.record_compact(self.grid)
 
-            wp.capture_if(self._first, first_capture.graph)
+                wp.capture_if(self._first, first_capture.graph)
 
-            wp.launch(
-                kernel=k_mpm13_calculate_forces,
-                dim=len(self.particles),
-                inputs=[self.grid, self._forces, self._weights, self.particles],
-                device=self._device,
-            )
-            wp.launch(
-                kernel=k_mpm13_update_grid,
-                dim=self.grid.flat_dimensions,
-                inputs=[
-                    self.grid,
-                    self._forces,
-                    self._active_grid.nodes,
-                    self._active_grid.count,
-                    self._timestep.dt,
-                    self._params,
-                ],
-                device=self._device,
-            )
-            wp.launch(
-                kernel=k_mpm13_grid_collisions,
-                dim=self.grid.flat_dimensions,
-                inputs=[
-                    self.grid,
-                    self._active_grid.nodes,
-                    self._active_grid.count,
-                    self._obstacle_ids,
-                    self._timestep.dt,
-                    self._constrained,
-                    self._params,
-                ],
-                device=self._device,
-            )
+                wp.launch(
+                    kernel=k_mpm13_calculate_forces,
+                    dim=len(self.particles),
+                    inputs=[
+                        self.grid,
+                        self._forces,
+                        self._weights,
+                        self.particles,
+                    ],
+                    device=self._device,
+                )
+                wp.launch(
+                    kernel=k_mpm13_update_grid,
+                    dim=self.grid.flat_dimensions,
+                    inputs=[
+                        self.grid,
+                        self._forces,
+                        self._active_grid.nodes,
+                        self._active_grid.count,
+                        self._timestep.dt,
+                        self._params,
+                    ],
+                    device=self._device,
+                )
+                wp.launch(
+                    kernel=k_mpm13_grid_collisions,
+                    dim=self.grid.flat_dimensions,
+                    inputs=[
+                        self.grid,
+                        self._active_grid.nodes,
+                        self._active_grid.count,
+                        self._obstacle_ids,
+                        self._timestep.dt,
+                        self._constrained,
+                        self._params,
+                    ],
+                    device=self._device,
+                )
 
-            wp.capture_if(self._implicit, self._implicit_solver.record_solve)
+                wp.capture_if(
+                    self._implicit,
+                    self._implicit_solver.record_solve,
+                )
 
-            wp.launch(
-                kernel=k_mpm13_update_deformations,
-                dim=len(self.particles),
-                inputs=[
-                    self.particles,
-                    self.grid,
-                    self._weights,
-                    self._timestep.dt,
-                ],
-                device=self._device,
-            )
+                wp.launch(
+                    kernel=k_mpm13_update_deformations,
+                    dim=len(self.particles),
+                    inputs=[
+                        self.particles,
+                        self.grid,
+                        self._weights,
+                        self._timestep.dt,
+                    ],
+                    device=self._device,
+                )
 
-            wp.capture_if(
-                self._apic,
-                on_true=self._g2p_apic,
-                on_false=self._g2p_picflip,
-            )
+                wp.capture_if(
+                    self._apic,
+                    on_true=self._g2p_apic,
+                    on_false=self._g2p_picflip,
+                )
 
-            wp.launch(
-                kernel=k_mpm13_particle_collisions,
-                dim=len(self.particles),
-                inputs=[
-                    self.particles,
-                    self._obstacle_ids,
-                    self._timestep.dt,
-                    self._params,
-                ],
-                device=self._device,
-            )
-            wp.launch(
-                kernel=k_mpm13_advect,
-                dim=len(self.particles),
-                inputs=[self.particles, self._timestep.dt],
-                device=self._device,
-            )
+                wp.launch(
+                    kernel=k_mpm13_particle_collisions,
+                    dim=len(self.particles),
+                    inputs=[
+                        self.particles,
+                        self._obstacle_ids,
+                        self._timestep.dt,
+                        self._params,
+                    ],
+                    device=self._device,
+                )
+                wp.launch(
+                    kernel=k_mpm13_advect,
+                    dim=len(self.particles),
+                    inputs=[self.particles, self._timestep.dt],
+                    device=self._device,
+                )
 
-            self.grid.clear()
-            self._forces.zero_()
-            self._timestep.record_clear()
+                self.grid.clear()
+                self._forces.zero_()
+                self._timestep.record_clear()
 
         return capture.graph
 
     def step(self) -> float:
         """Advance the simulation by one step and return its timestep ``dt``."""
-        wp.capture_launch(self._graph)
+        with wp.ScopedDevice(self._device):
+            wp.capture_launch(self._graph)
         dt = self._timestep.read_dt()
         self.t += dt
         self._steps += 1
