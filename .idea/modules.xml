@@ -2,7 +2,6 @@
 <project version="4">
   <component name="ProjectModuleManager">
     <modules>
-      <module fileurl="file://$PROJECT_DIR$/.idea/canny.iml" filepath="$PROJECT_DIR$/.idea/canny.iml" />
       <module fileurl="file://$PROJECT_DIR$/.idea/core.iml" filepath="$PROJECT_DIR$/.idea/core.iml" />
       <module fileurl="file://$PROJECT_DIR$/.idea/mlsmpm.iml" filepath="$PROJECT_DIR$/.idea/mlsmpm.iml" />
       <module fileurl="file://$PROJECT_DIR$/.idea/mpm13.iml" filepath="$PROJECT_DIR$/.idea/mpm13.iml" />
