@@ -3,14 +3,17 @@ name = "tfm"
 version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
-    "warp-lang>=1.15.0",
+    "mpm",
 ]
 
+[tool.uv.sources]
+mpm = { workspace = true }
+
 [tool.uv.workspace]
-members = ["src/*"]
+members = ["src/mpm", "src/mpm2d"]
 
 [tool.ruff]
-target-version = "py312"
+target-version = "py314"
 line-length = 80
 fix = true
 
@@ -48,7 +51,6 @@ select = [
     "FLY", # flynt, f-string rules
     "C90", # mccabe, complexity checks
     "N", # pep8-naming, naming conventions
-    "CPY", # flake8-copyright, copyright checks
 ]
 ignore = [
     "D203",
@@ -60,3 +62,11 @@ ignore = [
     "ARG002"
 ]
 preview = true
+
+[tool.ruff.lint.per-file-ignores]
+"src/mpm/src/mpm/math.py" = ["N", "ANN", "D"]
+"src/mpm/src/mpm/collisions.py" = ["N", "ANN", "D"]
+"src/mpm/src/mpm/materials/*.py" = ["N", "ANN", "D"]
+"src/mpm/src/mpm/components/*.py" = ["N", "ANN", "D"]
+"src/mpm/src/mpm/solvers/**/kernels.py" = ["N", "ANN", "D"]
+"src/mpm2d/**" = ["N", "ANN", "D"]
