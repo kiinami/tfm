@@ -10,7 +10,8 @@ requires-python = ">=3.14"
 dependencies = [
     "nvtx>=0.2.16",
     "warp-sdk>=0.1.1",
-    "core"
+    "trimesh>=5.1.0",
+    "core",
 ]
 
 [tool.uv.sources]

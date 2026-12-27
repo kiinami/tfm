@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.14"
 
 [manifest]
@@ -74,11 +74,15 @@ name = "core"
 version = "0.1.0"
 source = { editable = "src/core" }
 dependencies = [
+    { name = "rerun-sdk" },
     { name = "rich" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "rich", specifier = ">=15.0.0" }]
+requires-dist = [
+    { name = "rerun-sdk", specifier = ">=0.37.2" },
+    { name = "rich", specifier = ">=15.0.0" },
+]
 
 [[package]]
 name = "distro"
@@ -163,6 +167,7 @@ source = { editable = "src/mlsmpm" }
 dependencies = [
     { name = "core" },
     { name = "nvtx" },
+    { name = "trimesh" },
     { name = "warp-sdk" },
 ]
 
@@ -170,6 +175,7 @@ dependencies = [
 requires-dist = [
     { name = "core", editable = "src/core" },
     { name = "nvtx", specifier = ">=0.2.16" },
+    { name = "trimesh", specifier = ">=5.1.0" },
     { name = "warp-sdk", specifier = ">=0.1.1" },
 ]
 
