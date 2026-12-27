@@ -54,9 +54,9 @@ class MLSMPMSolver:
         obstacles: list[wp.Mesh],
         params: SimParams,
         config: SolverConfig,
-        device: str = "cuda",
     ) -> None:
         """Initialize buffers, precompute rest volumes, and capture graph."""
+        device = config.device
         self.grid = grid
         self.particles = particles
         self.obstacles = obstacles
@@ -104,7 +104,6 @@ class MLSMPMSolver:
         cls,
         scene: Scene,
         config: SolverConfig | None = None,
-        device: str = "cuda",
     ) -> "MLSMPMSolver":
         """Build an ``MLSMPMSolver`` initialized from ``scene``."""
         for idx, emitter in enumerate(scene.emitters):
@@ -116,6 +115,7 @@ class MLSMPMSolver:
                 raise TypeError(msg)
 
         cfg = SolverConfig() if config is None else config
+        device = cfg.device
         params = make_sim_params(scene.physics, cfg)
         sampled = sample_emitters(scene, device=device)
         particles = MLSMPMParticles.from_sampled(sampled, device=device)
@@ -130,7 +130,6 @@ class MLSMPMSolver:
             obstacles=obstacles,
             params=params,
             config=cfg,
-            device=device,
         )
 
     @property

@@ -48,6 +48,7 @@ class SolverConfig:
     implicit_beta: float = 0.5
     cr_tol: float = 1e-4
     cr_maxiter: int = 3000
+    device: str = "cuda"
 
 
 @wp.struct
