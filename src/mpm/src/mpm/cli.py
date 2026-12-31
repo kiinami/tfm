@@ -7,6 +7,7 @@ import argparse
 import importlib.util
 import sys
 from dataclasses import fields
+from ipaddress import IPv4Address
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -100,11 +101,13 @@ def _cmd_list() -> None:
         print(f"  - {name} ({cfg_fields})")
 
 
-def _build_sink(save_path: str | None, *, headless: bool) -> FrameSink:
+def _build_sink(save_path: str | None, *, headless: bool, grpc_addr: IPv4Address | None, grpc_port: int = 9876) -> FrameSink:
     if save_path is not None:
         return RerunSink(save_path=save_path, spawn=False)
     if headless:
         return NullSink()
+    if grpc_addr is not None:
+        return RerunSink(spawn=True, grpc_addr=grpc_addr, grpc_port=grpc_port)
     return RerunSink(spawn=True)
 
 
@@ -115,8 +118,10 @@ def _cmd_run(args: argparse.Namespace) -> None:
     default_cfg = solver_cls.config_type()
     overrides = _parse_override_pairs(args.overrides)
     scene, solver_cfg = apply_overrides(scene, default_cfg, overrides)
+    grpc_addr: IPv4Address | None = getattr(args, "grpc_addr", None)
+    grpc_port: int = getattr(args, "grpc_port", 9876)
 
-    sink = _build_sink(args.save_path, headless=args.headless)
+    sink = _build_sink(args.save_path, headless=args.headless, grpc_addr=grpc_addr, grpc_port=grpc_port)
     spec = RunSpec(
         scene=scene,
         solver_name=args.solver,
@@ -174,6 +179,19 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Run without a live viewer (uses NullSink unless --save is set).",
     )
+    run_parser.add_argument(
+        "--grpc-addr",
+        type=IPv4Address,
+        default=None,
+        help="Address of a running Rerun gRPC server to connect to.",
+    )
+    run_parser.add_argument(
+        "--grpc-port",
+        type=int,
+        default=9876,
+        help="Port of a running Rerun gRPC server to connect to.",
+    )
+
     return parser
 
 

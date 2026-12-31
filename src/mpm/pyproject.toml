@@ -9,7 +9,7 @@ authors = [
 requires-python = ">=3.14"
 dependencies = [
     "numpy>=2.0.0",
-    "rerun-sdk>=0.37.2",
+    "rerun-sdk>=0.47.0",
     "rich>=15.0.0",
     "trimesh>=5.1.0",
     "warp-lang>=1.17.0",

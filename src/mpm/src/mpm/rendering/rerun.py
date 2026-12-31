@@ -1,6 +1,6 @@
 """Rerun SDK frame sink for live viewing and ``.rrd`` recording."""
-
 from collections.abc import Sequence
+from ipaddress import IPv4Address
 from pathlib import Path
 
 import numpy as np
@@ -19,12 +19,16 @@ class RerunSink:
         app_id: str = "mpm",
         spawn: bool = True,  # noqa: FBT001, FBT002
         save_path: str | Path | None = None,
+        grpc_addr: IPv4Address | None = None,
+        grpc_port: int = 9876,
         min_alpha: float = 0.1,
     ) -> None:
         """Configure Rerun viewer/file output and minimum particle opacity."""
         self.app_id = app_id
         self.spawn = spawn
         self.save_path = save_path
+        self.grpc_addr = grpc_addr
+        self.grpc_port = grpc_port
         self.min_alpha = min_alpha
         self._initialized = False
 
@@ -37,6 +41,12 @@ class RerunSink:
             rr.save(str(save_file))
         else:
             rr.init(self.app_id, spawn=self.spawn)
+
+        if self.grpc_addr is not None:
+            rr.connect_grpc(
+                f"rerun+http://{self.grpc_addr}:{self.grpc_port}/relay"
+            )
+
         self._initialized = True
 
         min_pos = scene.domain.min_coord
